@@ -5,7 +5,8 @@ use crossterm::{ExecutableCommand,
 use rusty_audio::Audio;
 use rusty_invaders::{frame::{self, new_frame, Drawable},
                      render,
-                     player::Player, invaders::Invaders};
+                     player::Player, 
+                     invaders::Invaders};
 use std::{error::Error,
           io,
           thread,
@@ -91,6 +92,9 @@ fn main() -> Result <(), Box<dyn Error>>{
         if invaders.update(delta) {
             audio.play("move");
         }
+        if player.detect_hits(&mut invaders) {
+            audio.play("explode");
+        }
 
         // Draw and render
         let drawables: Vec<&dyn Drawable> = vec![&player, &invaders];
@@ -99,6 +103,16 @@ fn main() -> Result <(), Box<dyn Error>>{
         }
         let _ = render_tx.send(curr_frame); // silently ignore errores that will come from the child thread not being started.
         thread::sleep(Duration::from_millis(1)); // game loop is much faster than render loop.
+
+        // Win or lose?
+        if invaders.all_killed() {
+            audio.play("win");
+            break 'gameloop;
+        }
+        if invaders.reached_bottom() {
+            audio.play("lose");
+            break 'gameloop;
+        }
     }
 
     /* Cleanup */
