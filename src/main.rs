@@ -3,7 +3,9 @@ use crossterm::{ExecutableCommand,
                 event::{self, Event, KeyCode},
                 terminal::{self, EnterAlternateScreen, LeaveAlternateScreen}};
 use rusty_audio::Audio;
-use rusty_invaders::{frame::{self, new_frame}, render};
+use rusty_invaders::{frame::{self, new_frame, Drawable},
+                     render,
+                     player::Player};
 use std::{error::Error,
           io,
           thread,
@@ -55,14 +57,17 @@ fn main() -> Result <(), Box<dyn Error>>{
     
 
     /* Game Loop */
+    let mut player = Player::new();
     'gameloop: loop {
         // Per-frame init
-        let curr_frame = new_frame();
+        let mut curr_frame = new_frame();
 
         // Input
         while event::poll(Duration::default())? {
             if let Event::Key(key_event) = event::read()? {
                 match key_event.code {
+                    KeyCode::Left => player.move_left(),
+                    KeyCode::Right => player.move_right(),
                     KeyCode::Esc | KeyCode::Char('q') => {
                         audio.play("lose");
                         break 'gameloop;
@@ -73,6 +78,7 @@ fn main() -> Result <(), Box<dyn Error>>{
         }
 
         // Draw and render
+        player.draw(&mut curr_frame);
         let _ = render_tx.send(curr_frame); // silently ignore errores that will come from the child thread not being started.
         thread::sleep(Duration::from_millis(1)); // game loop is much faster than render loop.
     }
