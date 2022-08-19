@@ -10,7 +10,7 @@ use std::{error::Error,
           io,
           thread,
           sync::mpsc,
-          time::Duration};
+          time::{Duration, Instant}};
 /* 
     Returns a Result<T, E> so that it is possible to us "?" ergonomically.
     We don't care about the Type for success (T).
@@ -58,8 +58,11 @@ fn main() -> Result <(), Box<dyn Error>>{
 
     /* Game Loop */
     let mut player = Player::new();
+    let mut instant = Instant::now();
     'gameloop: loop {
         // Per-frame init
+        let delta = instant.elapsed();
+        instant = Instant::now();
         let mut curr_frame = new_frame();
 
         // Input
@@ -68,6 +71,11 @@ fn main() -> Result <(), Box<dyn Error>>{
                 match key_event.code {
                     KeyCode::Left => player.move_left(),
                     KeyCode::Right => player.move_right(),
+                    KeyCode::Char(' ') | KeyCode::Enter => {
+                        if player.shoot() {
+                            audio.play("pew");
+                        }
+                    }
                     KeyCode::Esc | KeyCode::Char('q') => {
                         audio.play("lose");
                         break 'gameloop;
@@ -76,6 +84,9 @@ fn main() -> Result <(), Box<dyn Error>>{
                 }
             }
         }
+
+        // Updates
+        player.update(delta);
 
         // Draw and render
         player.draw(&mut curr_frame);
