@@ -1,12 +1,14 @@
-use crossterm::event::{Event, KeyCode};
-use crossterm::{ExecutableCommand, event};
-use crossterm::cursor::{Hide, Show};
-use crossterm::terminal::{self, EnterAlternateScreen, LeaveAlternateScreen};
+use crossterm::{ExecutableCommand,
+                cursor::{Hide, Show},
+                event::{self, Event, KeyCode},
+                terminal::{self, EnterAlternateScreen, LeaveAlternateScreen}};
 use rusty_audio::Audio;
-use std::error::Error;
-use std::io;
-use std::time::Duration;
-
+use rusty_invaders::{frame::{self, new_frame}, render};
+use std::{error::Error,
+          io,
+          thread,
+          sync::mpsc,
+          time::Duration};
 /* 
     Returns a Result<T, E> so that it is possible to us "?" ergonomically.
     We don't care about the Type for success (T).
@@ -35,8 +37,28 @@ fn main() -> Result <(), Box<dyn Error>>{
     stdout.execute(Hide)?; // hide the mouse
 
 
+    /* Render loop in a separate thread */
+    let (render_tx, render_rx) = mpsc::channel();
+    let render_handle = thread::spawn(move || {
+        let mut last_frame = frame::new_frame();
+        let mut stdout = io::stdout();
+        render::render(&mut stdout, &last_frame, &last_frame, true);
+        loop {
+            let curr_frame = match render_rx.recv() {
+                Ok(x) => x,
+                Err(_) => break,
+            };
+            render::render(&mut stdout, &last_frame, &curr_frame, false);
+            last_frame = curr_frame;
+        }
+    });
+    
+
     /* Game Loop */
     'gameloop: loop {
+        // Per-frame init
+        let curr_frame = new_frame();
+
         // Input
         while event::poll(Duration::default())? {
             if let Event::Key(key_event) = event::read()? {
@@ -49,9 +71,16 @@ fn main() -> Result <(), Box<dyn Error>>{
                 }
             }
         }
+
+        // Draw and render
+        let _ = render_tx.send(curr_frame); // silently ignore errores that will come from the child thread not being started.
+        thread::sleep(Duration::from_millis(1)); // game loop is much faster than render loop.
     }
 
     /* Cleanup */
+    drop(render_tx);
+    render_handle.join().unwrap();
+
     // Audio system plays audio in second thread so lets sync before exiting:
     audio.wait();
 
